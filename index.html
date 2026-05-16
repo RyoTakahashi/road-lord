@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Road Lord - 渋滞解消シミュレーター</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0d1117;
+            color: #eee;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        #header {
+            background: #161b22;
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #e94560;
+            flex-shrink: 0;
+            gap: 10px;
+        }
+
+        #header h1 {
+            font-size: 20px;
+            color: #e94560;
+            text-shadow: 0 0 12px rgba(233,69,96,0.6);
+            white-space: nowrap;
+        }
+
+        .stats-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+        .stat-chip {
+            background: #21262d;
+            border: 1px solid #30363d;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .stat-chip .val { color: #ffd700; font-weight: bold; }
+        .stat-chip.budget .val { color: #58d68d; }
+        .stat-chip.congestion .val { color: #e94560; }
+
+        #main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        #canvas-wrap {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #0d1117;
+        }
+
+        canvas { display: block; }
+
+        #sidebar {
+            width: 280px;
+            background: #161b22;
+            border-left: 2px solid #21262d;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .panel {
+            border-bottom: 1px solid #21262d;
+            padding: 10px;
+        }
+
+        .panel-title {
+            font-size: 10px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: #8b949e;
+            margin-bottom: 8px;
+        }
+
+        .congestion-bar {
+            height: 14px;
+            background: #21262d;
+            border-radius: 7px;
+            overflow: hidden;
+            margin-bottom: 4px;
+        }
+        .congestion-fill {
+            height: 100%;
+            border-radius: 7px;
+            transition: width 0.4s, background-color 0.4s;
+        }
+        .congestion-hint { font-size: 10px; color: #8b949e; }
+
+        #win-bar-wrap { margin-top: 6px; }
+        .win-bar {
+            height: 8px;
+            background: #21262d;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .win-fill {
+            height: 100%;
+            background: #58d68d;
+            border-radius: 4px;
+            transition: width 0.4s;
+        }
+
+        .action-btn {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #21262d;
+            border: 1px solid #30363d;
+            color: #cdd9e5;
+            padding: 7px 10px;
+            margin-bottom: 4px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 11px;
+            text-align: left;
+            transition: background 0.15s, border-color 0.15s;
+            gap: 6px;
+        }
+        .action-btn:hover:not(:disabled) {
+            background: #2d333b;
+            border-color: #4a9eff;
+        }
+        .action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .action-btn .btn-name { flex: 1; }
+        .action-btn .btn-cost { color: #ffd700; font-weight: bold; white-space: nowrap; font-size: 10px; }
+        .action-btn .btn-uses { color: #8b949e; font-size: 10px; }
+
+        #events-list-wrap {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        #events-list-wrap::-webkit-scrollbar { width: 4px; }
+        #events-list-wrap::-webkit-scrollbar-track { background: #0d1117; }
+        #events-list-wrap::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+
+        .no-events { color: #30363d; font-size: 12px; text-align: center; padding: 20px 0; }
+
+        .h-card {
+            background: #21262d;
+            border: 1px solid #e94560;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 8px;
+            animation: slideIn 0.3s ease;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(15px); opacity: 0; }
+            to   { transform: translateX(0); opacity: 1; }
+        }
+        .h-title { font-size: 13px; font-weight: bold; color: #ff7b7b; margin-bottom: 3px; }
+        .h-desc  { font-size: 10px; color: #8b949e; margin-bottom: 6px; line-height: 1.4; }
+        .h-timer { font-size: 10px; color: #ffd700; margin-bottom: 6px; }
+        .h-btns  { display: flex; gap: 5px; }
+        .h-btn {
+            flex: 1;
+            padding: 5px 4px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 10px;
+            font-weight: bold;
+            line-height: 1.3;
+            text-align: center;
+            transition: filter 0.15s;
+        }
+        .h-btn:hover { filter: brightness(1.25); }
+        .h-btn.pay { background: #c0392b; color: #fff; }
+        .h-btn.lev { background: #27ae60; color: #fff; }
+
+        #log {
+            height: 90px;
+            background: #0d1117;
+            border-top: 2px solid #21262d;
+            overflow-y: auto;
+            padding: 6px 12px;
+            flex-shrink: 0;
+        }
+        #log::-webkit-scrollbar { width: 4px; }
+        #log::-webkit-scrollbar-track { background: #0d1117; }
+        #log::-webkit-scrollbar-thumb { background: #30363d; }
+        .log-line { font-size: 10px; padding: 1px 0; color: #8b949e; }
+        .log-line.ev  { color: #ff7b7b; }
+        .log-line.ok  { color: #58d68d; }
+        .log-line.ac  { color: #79b8ff; }
+        .log-line.wa  { color: #f0ad4e; }
+
+        #overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+        }
+        #overlay.show { display: flex; }
+        .ov-box {
+            background: #161b22;
+            border: 2px solid #e94560;
+            border-radius: 16px;
+            padding: 40px 50px;
+            text-align: center;
+            max-width: 440px;
+        }
+        .ov-emoji { font-size: 52px; margin-bottom: 10px; }
+        .ov-title { font-size: 32px; font-weight: bold; color: #e94560; margin-bottom: 12px; }
+        .ov-body  { font-size: 13px; color: #8b949e; line-height: 1.8; margin-bottom: 24px; white-space: pre-line; }
+        .ov-btn {
+            background: #e94560;
+            color: #fff;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .ov-btn:hover { transform: scale(1.05); }
+
+        #start-screen {
+            position: fixed; inset: 0;
+            background: rgba(13,17,23,0.97);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .start-box {
+            text-align: center;
+            max-width: 520px;
+            padding: 20px;
+        }
+        .start-box h1 {
+            font-size: 52px;
+            color: #e94560;
+            text-shadow: 0 0 20px rgba(233,69,96,0.7);
+            margin-bottom: 8px;
+        }
+        .start-box .subtitle {
+            font-size: 16px;
+            color: #8b949e;
+            margin-bottom: 24px;
+        }
+        .start-box .rules {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 10px;
+            padding: 16px 20px;
+            text-align: left;
+            font-size: 12px;
+            color: #cdd9e5;
+            line-height: 1.8;
+            margin-bottom: 24px;
+        }
+        .start-box .rules strong { color: #e94560; }
+        .start-btn {
+            background: #e94560;
+            color: #fff;
+            border: none;
+            padding: 14px 48px;
+            border-radius: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+            box-shadow: 0 0 20px rgba(233,69,96,0.4);
+        }
+        .start-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(233,69,96,0.7);
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen">
+    <div class="start-box">
+        <h1>🛣️ Road Lord</h1>
+        <div class="subtitle">渋滞解消シミュレーター（クソゲー版）</div>
+        <div class="rules">
+            <strong>目的：</strong> 地点Aから地点Bへの大渋滞を解消せよ！<br>
+            <strong>勝利条件：</strong> 渋滞度30%以下を20秒間維持<br>
+            <strong>制限時間：</strong> 5分間<br><br>
+            <strong>対策メニュー</strong>から道路拡充・設備を整備しよう。<br>
+            しかし次々と<strong style="color:#ffd700;">仰天ハプニング</strong>が発生！<br>
+            お金を払って排除するか、<strong style="color:#58d68d;">逆手に取って</strong>渋滞解消に活かすか？<br>
+            戦略が問われる（？）シミュレーションゲームです。
+        </div>
+        <button class="start-btn" onclick="startGame()">ゲームスタート！</button>
+    </div>
+</div>
+
+<div id="header">
+    <h1>🛣️ ROAD LORD</h1>
+    <div class="stats-row">
+        <div class="stat-chip budget">予算 <span class="val" id="s-budget">¥50,000</span></div>
+        <div class="stat-chip">DAY <span class="val" id="s-day">1</span></div>
+        <div class="stat-chip">残り <span class="val" id="s-time">5:00</span></div>
+        <div class="stat-chip congestion">渋滞 <span class="val" id="s-cong">100%</span></div>
+        <div class="stat-chip">スコア <span class="val" id="s-score">0</span></div>
+    </div>
+</div>
+
+<div id="main">
+    <div id="canvas-wrap">
+        <canvas id="gc"></canvas>
+    </div>
+
+    <div id="sidebar">
+        <div class="panel">
+            <div class="panel-title">渋滞メーター</div>
+            <div class="congestion-bar"><div class="congestion-fill" id="cong-fill" style="width:100%;background:#e94560;"></div></div>
+            <div class="congestion-hint">目標：30%以下を20秒維持</div>
+            <div id="win-bar-wrap" style="display:none;">
+                <div class="panel-title" style="margin-top:6px;color:#58d68d;">クリアまで…</div>
+                <div class="win-bar"><div class="win-fill" id="win-fill" style="width:0%;"></div></div>
+            </div>
+        </div>
+
+        <div class="panel" style="overflow-y:auto;max-height:260px;">
+            <div class="panel-title">対策メニュー</div>
+            <div id="action-btns"></div>
+        </div>
+
+        <div id="events-list-wrap">
+            <div class="panel-title">ハプニング発生中</div>
+            <div id="events-list"><div class="no-events">現在ハプニングなし 😌</div></div>
+        </div>
+    </div>
+</div>
+
+<div id="log"></div>
+
+<div id="overlay">
+    <div class="ov-box">
+        <div class="ov-emoji" id="ov-emoji">🏆</div>
+        <div class="ov-title" id="ov-title">CLEAR!</div>
+        <div class="ov-body" id="ov-body"></div>
+        <button class="ov-btn" onclick="restartGame()">もう一度！</button>
+    </div>
+</div>
+
+<script>
+'use strict';
+
+// ─── Canvas ─────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('gc');
+const ctx    = canvas.getContext('2d');
+
+function resizeCanvas() {
+    const wrap = document.getElementById('canvas-wrap');
+    canvas.width  = wrap.clientWidth;
+    canvas.height = wrap.clientHeight;
+}
+
+// ─── Constants ──────────────────────────────────────────────────────────────
+const BUDGET_INIT     = 50000;
+const GAME_SECS       = 300;
+const WIN_PCT         = 30;
+const WIN_HOLD_SECS   = 20;
+const BASE_SPAWN_RATE = 1.8;  // cars/sec at start
+const MAX_PER_LANE    = 14;
+
+const CAR_COLORS = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff922b','#c77dff','#fd79a8','#00cec9'];
+
+// ─── Road layout ─────────────────────────────────────────────────────────────
+// Points computed from canvas size; recalculated on resize
+function pts() {
+    const w = canvas.width, h = canvas.height;
+    return {
+        A:  { x: 55,      y: h/2 },
+        B:  { x: w-55,    y: h/2 },
+        NW: { x: w*0.25,  y: h*0.18 },
+        NE: { x: w*0.75,  y: h*0.18 },
+        M:  { x: w*0.5,   y: h/2 },
+        SW: { x: w*0.25,  y: h*0.82 },
+        SE: { x: w*0.75,  y: h*0.82 },
+    };
+}
+
+// ─── Game State ──────────────────────────────────────────────────────────────
+let GS = {};
+
+function buildRoads() {
+    const p = pts();
+    return {
+        central: {
+            key: 'central', label: '中央道', active: true,
+            lanes: 2, capacity: 2 * MAX_PER_LANE,
+            path: [p.A, p.M, p.B],
+            cars: [],
+            blockFactor: 0,      // 0-1, higher = more blocked
+            speedMult: 1,        // multiplier on car speed
+            color: '#4a9eff',
+        },
+        north: {
+            key: 'north', label: '北バイパス', active: false,
+            lanes: 2, capacity: 2 * MAX_PER_LANE,
+            path: [p.A, p.NW, p.NE, p.B],
+            cars: [],
+            blockFactor: 0, speedMult: 1,
+            color: '#ff9f43',
+        },
+        south: {
+            key: 'south', label: '南バイパス', active: false,
+            lanes: 2, capacity: 2 * MAX_PER_LANE,
+            path: [p.A, p.SW, p.SE, p.B],
+            cars: [],
+            blockFactor: 0, speedMult: 1,
+            color: '#a29bfe',
+        },
+    };
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────
+const ACTIONS = [
+    {
+        id: 'add_lane_c', icon: '🛣️', name: '中央道：車線追加',
+        desc: '中央道に1車線追加（容量増加）',
+        cost: 10000, maxUses: 2,
+        canUse: (gs) => true,
+        do: (gs) => {
+            const r = gs.roads.central;
+            r.lanes = Math.min(r.lanes + 1, 5);
+            r.capacity = r.lanes * MAX_PER_LANE;
+        },
+    },
+    {
+        id: 'open_north', icon: '⬆️', name: '北バイパス：開通',
+        desc: '北部に新ルートを建設して開通',
+        cost: 20000, maxUses: 1,
+        canUse: (gs) => !gs.roads.north.active,
+        do: (gs) => { gs.roads.north.active = true; },
+    },
+    {
+        id: 'open_south', icon: '⬇️', name: '南バイパス：開通',
+        desc: '南部に新ルートを建設して開通',
+        cost: 15000, maxUses: 1,
+        canUse: (gs) => !gs.roads.south.active,
+        do: (gs) => { gs.roads.south.active = true; },
+    },
+    {
+        id: 'add_lane_n', icon: '⬆️🛣️', name: '北バイパス：車線追加',
+        desc: '北バイパスに1車線追加',
+        cost: 8000, maxUses: 1,
+        canUse: (gs) => gs.roads.north.active,
+        do: (gs) => {
+            const r = gs.roads.north;
+            r.lanes = Math.min(r.lanes + 1, 4);
+            r.capacity = r.lanes * MAX_PER_LANE;
+        },
+    },
+    {
+        id: 'add_lane_s', icon: '⬇️🛣️', name: '南バイパス：車線追加',
+        desc: '南バイパスに1車線追加',
+        cost: 8000, maxUses: 1,
+        canUse: (gs) => gs.roads.south.active,
+        do: (gs) => {
+            const r = gs.roads.south;
+            r.lanes = Math.min(r.lanes + 1, 4);
+            r.capacity = r.lanes * MAX_PER_LANE;
+        },
+    },
+    {
+        id: 'traffic_light', icon: '🚦', name: '信号機：スマート設置',
+        desc: '最適化された信号機で流れを改善',
+        cost: 6000, maxUses: 3,
+        canUse: () => true,
+        do: (gs) => {
+            gs.globalSpeedBonus = (gs.globalSpeedBonus || 1) * 1.15;
+            gs.trafficLights = (gs.trafficLights || 0) + 1;
+        },
+    },
+    {
+        id: 'toll', icon: '🏦', name: '有料道路：設置',
+        desc: '料金徴収で交通量を減らし毎日収入も得る',
+        cost: 9000, maxUses: 1,
+        canUse: () => true,
+        do: (gs) => {
+            gs.spawnMult *= 0.72;
+            gs.dailyIncome += 2000;
+        },
+    },
+    {
+        id: 'smart_board', icon: '📡', name: 'スマート掲示板：設置',
+        desc: 'リアルタイム渋滞情報で車を自動分散',
+        cost: 12000, maxUses: 1,
+        canUse: () => true,
+        do: (gs) => { gs.smartRouting = true; },
+    },
+    {
+        id: 'road_surface', icon: '⚡', name: '路面改良：高速舗装',
+        desc: '全道路の車両速度を大幅に向上',
+        cost: 8000, maxUses: 2,
+        canUse: () => true,
+        do: (gs) => { gs.globalSpeedBonus = (gs.globalSpeedBonus || 1) * 1.25; },
+    },
+    {
+        id: 'bus_lane', icon: '🚌', name: 'バス優先レーン：設置',
+        desc: 'バスに専用レーンを与え乗用車を減らす',
+        cost: 11000, maxUses: 1,
+        canUse: () => true,
+        do: (gs) => { gs.spawnMult *= 0.8; gs.globalSpeedBonus = (gs.globalSpeedBonus||1)*1.1; },
+    },
+];
+
+// ─── Happenings ──────────────────────────────────────────────────────────────
+const HAPPENINGS = [
+    {
+        id: 'ufo', title: '👽 UFO出現！',
+        desc: '謎の宇宙人が中央道に不時着！道路が完全封鎖されています。',
+        dur: 65,
+        onStart: (gs) => {
+            gs._save_cBF = gs.roads.central.blockFactor;
+            gs.roads.central.blockFactor = Math.min(1, gs.roads.central.blockFactor + 0.8);
+        },
+        pay: { cost: 15000, label: '自衛隊に排除依頼', onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._save_cBF ?? 0;
+        }},
+        lev: { cost: 3000, label: 'UFO観光スポット化！', desc: 'UFO目当ての観光客が急増！しかし地元住民は迂回路を使い出した。',
+        onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._save_cBF ?? 0;
+            gs.spawnMult *= 0.55;
+            gs.budget += 6000;
+            addLog('💰 UFO観光収入 +¥6,000！', 'ok');
+        }},
+    },
+    {
+        id: 'dinosaur', title: '🦕 恐竜脱走！',
+        desc: '隣町の遺伝子研究所から恐竜が脱走！道路で暴れ回っています。',
+        dur: 50,
+        onStart: (gs) => {
+            const key = gs.roads.north?.active ? 'north' : 'central';
+            gs._dino_road = key;
+            gs._dino_save = gs.roads[key].blockFactor;
+            gs.roads[key].blockFactor = Math.min(1, gs.roads[key].blockFactor + 0.9);
+        },
+        pay: { cost: 20000, label: '麻酔銃チームを派遣', onDo: (gs) => {
+            gs.roads[gs._dino_road].blockFactor = gs._dino_save ?? 0;
+        }},
+        lev: { cost: 6000, label: '恐竜を誘導員に採用！', desc: '恐竜が「どけー！」と走り回るため渋滞が恐怖で解消。保険料は別途。',
+        onDo: (gs) => {
+            gs.roads[gs._dino_road].blockFactor = gs._dino_save ?? 0;
+            gs.globalSpeedBonus = (gs.globalSpeedBonus||1) * 1.3;
+            gs.spawnMult *= 0.78;
+        }},
+    },
+    {
+        id: 'rockstar', title: '🎸 伝説のロックスター！',
+        desc: 'あの大物が突然路上ライブを開始！ファンが中央道に溢れかえっています。',
+        dur: 55,
+        onStart: (gs) => {
+            gs._rock_save = gs.roads.central.speedMult;
+            gs.roads.central.speedMult *= 0.2;
+        },
+        pay: { cost: 10000, label: 'ライブ中止を要請', onDo: (gs) => {
+            gs.roads.central.speedMult = gs._rock_save ?? 1;
+        }},
+        lev: { cost: 2500, label: '観客から入場料を徴収！', desc: 'コンサート会場として整備！周辺が歩行者天国になり車が激減。',
+        onDo: (gs) => {
+            gs.roads.central.speedMult = gs._rock_save ?? 1;
+            gs.budget += 9000;
+            gs.spawnMult *= 0.7;
+            addLog('💰 コンサート収入 +¥9,000！', 'ok');
+        }},
+    },
+    {
+        id: 'cows', title: '🐄 牛の大行進！',
+        desc: '農家の牛が全員逃げ出し道路をのんびり散歩中です。時速3km。',
+        dur: 60,
+        onStart: (gs) => {
+            gs._cow_save = gs.roads.central.speedMult;
+            gs.roads.central.speedMult = Math.min(gs.roads.central.speedMult, 0.15);
+        },
+        pay: { cost: 8000, label: '農家に牧場へ戻させる', onDo: (gs) => {
+            gs.roads.central.speedMult = gs._cow_save ?? 1;
+        }},
+        lev: { cost: 1200, label: '牛肉まつり開催！', desc: '焼肉祭を開催し牛を食べてもらった。全員自ら歩いて食肉センターへ。',
+        onDo: (gs) => {
+            gs.roads.central.speedMult = gs._cow_save ?? 1;
+            gs.budget += 4000;
+            gs.spawnMult *= 0.85;
+            addLog('💰 まつり収入 +¥4,000！', 'ok');
+        }},
+    },
+    {
+        id: 'robots', title: '🤖 ロボット反乱！',
+        desc: '交通管制システムがハッキングされ、信号機が全部永遠に赤になりました。',
+        dur: 45,
+        onStart: (gs) => {
+            gs._rob_bonus_save = gs.globalSpeedBonus;
+            gs.globalSpeedBonus = Math.max(0.1, (gs.globalSpeedBonus||1) * 0.3);
+        },
+        pay: { cost: 13000, label: 'セキュリティ専門家を呼ぶ', onDo: (gs) => {
+            gs.globalSpeedBonus = gs._rob_bonus_save ?? 1;
+        }},
+        lev: { cost: 4500, label: 'ロボットを管制官に雇う！', desc: 'AI管制官が完璧すぎる交通制御を開始。人間より100倍うまい。',
+        onDo: (gs) => {
+            gs.globalSpeedBonus = (gs._rob_bonus_save ?? 1) * 1.6;
+        }},
+    },
+    {
+        id: 'pothole', title: '🕳️ 大崩落！',
+        desc: '道路が大量の巨大陥没穴だらけに！まるでチーズのよう。',
+        dur: 75,
+        onStart: (gs) => {
+            gs._pot_save = gs.roads.central.blockFactor;
+            gs.roads.central.blockFactor = Math.min(1, gs.roads.central.blockFactor + 0.6);
+        },
+        pay: { cost: 18000, label: '緊急修繕工事を発注', onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._pot_save ?? 0;
+        }},
+        lev: { cost: 3500, label: 'オフロードコースに転換！', desc: '「地獄の道路」として有名になり観光客が激増。南バイパス急遽開通。',
+        onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._pot_save ?? 0;
+            if (!gs.roads.south.active) {
+                gs.roads.south.active = true;
+                addLog('🛣️ 南バイパスが緊急開通！', 'ok');
+            }
+            gs.budget += 5000;
+            addLog('💰 観光収入 +¥5,000！', 'ok');
+        }},
+    },
+    {
+        id: 'flashmob', title: '💃 フラッシュモブ！',
+        desc: '1000人のダンサーが交差点に集合。楽しそうだが完全封鎖。',
+        dur: 40,
+        onStart: (gs) => {
+            gs._flash_save = gs.roads.central.blockFactor;
+            gs.roads.central.blockFactor = Math.min(1, gs.roads.central.blockFactor + 0.7);
+        },
+        pay: { cost: 7000, label: '警察に強制解散させる', onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._flash_save ?? 0;
+        }},
+        lev: { cost: 1500, label: '交通誘導ダンスに採用！', desc: 'ダンスで車を誘導！Twitterバズり中。渋滞がコンテンツになった。',
+        onDo: (gs) => {
+            gs.roads.central.blockFactor = gs._flash_save ?? 0;
+            gs.globalSpeedBonus = (gs.globalSpeedBonus||1) * 1.2;
+            gs.spawnMult *= 0.88;
+        }},
+    },
+    {
+        id: 'timewarp', title: '⏰ 時空歪曲！',
+        desc: '謎の磁気嵐で時間がループ。同じ車が何度も走りだし交通量が倍増！',
+        dur: 50,
+        onStart: (gs) => {
+            gs._tw_mult = 1.6;
+            gs.spawnMult *= gs._tw_mult;
+        },
+        pay: { cost: 25000, label: '物理学者チームに修復依頼', onDo: (gs) => {
+            gs.spawnMult /= gs._tw_mult;
+        }},
+        lev: { cost: 5000, label: 'タイムマシン料金所を設置！', desc: '過去・未来からの旅行者に高額通行料を徴収。タイムトラベル節税も完備。',
+        onDo: (gs) => {
+            gs.spawnMult /= gs._tw_mult;
+            gs.budget += 18000;
+            addLog('💰 時空通行料 +¥18,000！', 'ok');
+        }},
+    },
+    {
+        id: 'ninja', title: '🥷 忍者集団出没！',
+        desc: '謎の忍者軍団が道路を封鎖。誰も理由を知らない。',
+        dur: 48,
+        onStart: (gs) => {
+            const key = gs.roads.north?.active ? 'north' : 'central';
+            gs._nj_road = key;
+            gs._nj_save = gs.roads[key].blockFactor;
+            gs.roads[key].blockFactor = Math.min(1, gs.roads[key].blockFactor + 0.75);
+        },
+        pay: { cost: 14000, label: '武士団を雇って対抗', onDo: (gs) => {
+            gs.roads[gs._nj_road].blockFactor = gs._nj_save ?? 0;
+        }},
+        lev: { cost: 3000, label: '忍者を交通整理に採用！', desc: '忍者が瞬身の術で各車を誘導！渋滞を0.01秒で解消。保険未加入。',
+        onDo: (gs) => {
+            gs.roads[gs._nj_road].blockFactor = gs._nj_save ?? 0;
+            gs.globalSpeedBonus = (gs.globalSpeedBonus||1) * 1.4;
+        }},
+    },
+    {
+        id: 'ghost', title: '👻 幽霊渋滞！',
+        desc: '霊媒師によると「成仏できない車の霊」が道路を占拠しているとのことです。',
+        dur: 55,
+        onStart: (gs) => {
+            gs._gh_save = gs.spawnMult;
+            gs.spawnMult *= 1.4;
+        },
+        pay: { cost: 11000, label: '霊媒師に除霊を依頼', onDo: (gs) => {
+            gs.spawnMult = gs._gh_save ?? 1;
+        }},
+        lev: { cost: 2000, label: '夜間限定ホラーツアーに！', desc: '幽霊渋滞を観光コンテンツ化。しかし幽霊は昼間は休むため日中交通量が激減。',
+        onDo: (gs) => {
+            gs.spawnMult = (gs._gh_save ?? 1) * 0.6;
+            gs.budget += 3500;
+            addLog('💰 ホラーツアー収入 +¥3,500！', 'ok');
+        }},
+    },
+    {
+        id: 'matsuri', title: '🏮 突然のお祭り！',
+        desc: '誰も知らないまま謎の地元祭りが道路で開催。神輿が通行中。',
+        dur: 60,
+        onStart: (gs) => {
+            gs._mat_save = gs.roads.central.speedMult;
+            gs.roads.central.speedMult = Math.min(gs.roads.central.speedMult, 0.25);
+            gs._mat_bf_save = gs.roads.central.blockFactor;
+            gs.roads.central.blockFactor = Math.min(1, gs.roads.central.blockFactor + 0.4);
+        },
+        pay: { cost: 9000, label: '祭り委員長に中止を要請', onDo: (gs) => {
+            gs.roads.central.speedMult = gs._mat_save ?? 1;
+            gs.roads.central.blockFactor = gs._mat_bf_save ?? 0;
+        }},
+        lev: { cost: 2000, label: '有料観覧席を設置！', desc: '屋台と観覧席で大盛況！お祭りは北道路に移転し中央道は解放された。',
+        onDo: (gs) => {
+            gs.roads.central.speedMult = gs._mat_save ?? 1;
+            gs.roads.central.blockFactor = gs._mat_bf_save ?? 0;
+            gs.budget += 7000;
+            gs.spawnMult *= 0.82;
+            addLog('💰 お祭り収入 +¥7,000！', 'ok');
+        }},
+    },
+    {
+        id: 'influencer', title: '📱 インフルエンサー撮影！',
+        desc: 'フォロワー1000万人のインフルエンサーが道路で撮影中。交通規制まで発令。',
+        dur: 42,
+        onStart: (gs) => {
+            gs._inf_save = gs.roads.central.speedMult;
+            gs.roads.central.speedMult *= 0.3;
+            gs._inf_sm_save = gs.spawnMult;
+            gs.spawnMult *= 1.3;
+        },
+        pay: { cost: 8500, label: 'マネージャーに連絡して撤退', onDo: (gs) => {
+            gs.roads.central.speedMult = gs._inf_save ?? 1;
+            gs.spawnMult = gs._inf_sm_save ?? 1;
+        }},
+        lev: { cost: 1800, label: '「渋滞＝映え」コラボ！', desc: 'インフルエンサーが「渋滞からの脱出」動画を投稿。バイパスが大バズり開通PR！',
+        onDo: (gs) => {
+            gs.roads.central.speedMult = gs._inf_save ?? 1;
+            gs.spawnMult = (gs._inf_sm_save ?? 1) * 0.65;
+            if (!gs.roads.north.active && !gs.roads.south.active) {
+                gs.roads.north.active = true;
+                addLog('🛣️ 北バイパスがバズり開通！', 'ok');
+            }
+        }},
+    },
+];
+
+// ─── State init ──────────────────────────────────────────────────────────────
+function initGS() {
+    GS = {
+        budget: BUDGET_INIT,
+        timeLeft: GAME_SECS,
+        day: 1,
+        dayTimer: 0,
+        score: 0,
+        carsDelivered: 0,
+        running: false,
+
+        roads: buildRoads(),
+        cars: [],     // not used directly; each road has its own .cars
+
+        spawnMult: 1,
+        globalSpeedBonus: 1,
+        smartRouting: false,
+        trafficLights: 0,
+        dailyIncome: 0,
+
+        happenings: [],
+        hapCooldown: 18 + Math.random() * 12,
+
+        actionUsed: {},
+
+        winTimer: 0,
+        spawnAccum: 0,
+        particles: [],
+    };
+
+    // Pre-fill central road with lots of cars for initial congestion
+    for (let i = 0; i < 22; i++) spawnCarOnRoad('central', Math.random() * 0.95);
+}
+
+// ─── Spawn ───────────────────────────────────────────────────────────────────
+function activeRoadKeys() {
+    return Object.keys(GS.roads).filter(k => GS.roads[k].active);
+}
+
+function spawnCarOnRoad(key, t = 0) {
+    const road = GS.roads[key];
+    if (!road) return;
+    road.cars.push({
+        id: Math.random(),
+        t,
+        speed: 0,
+        color: CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)],
+        roadKey: key,
+    });
+}
+
+function spawnCar() {
+    const keys = activeRoadKeys();
+    if (!keys.length) return;
+
+    let chosen;
+    if (GS.smartRouting) {
+        // Pick least loaded road
+        chosen = keys.reduce((best, k) => {
+            const b = GS.roads[best], c = GS.roads[k];
+            return (c.cars.length / c.capacity) < (b.cars.length / b.capacity) ? k : best;
+        });
+    } else {
+        // Weighted random (less loaded = more likely)
+        const weights = keys.map(k => {
+            const r = GS.roads[k];
+            return Math.max(0.05, 1 - r.cars.length / r.capacity);
+        });
+        const total = weights.reduce((a, b) => a + b, 0);
+        let rand = Math.random() * total;
+        chosen = keys[keys.length - 1];
+        for (let i = 0; i < keys.length; i++) {
+            rand -= weights[i];
+            if (rand <= 0) { chosen = keys[i]; break; }
+        }
+    }
+    spawnCarOnRoad(chosen, 0);
+}
+
+// ─── Car movement ────────────────────────────────────────────────────────────
+function updateCars(dt) {
+    Object.values(GS.roads).forEach(road => {
+        if (!road.active) return;
+
+        const n = road.cars.length;
+        const loadFactor = n / road.capacity;
+        const blockFactor = Math.min(1, road.blockFactor || 0);
+        const speedMult   = road.speedMult ?? 1;
+
+        // Base speed = function of (1 - load) * (1 - block)
+        const baseSpeed = Math.max(0.005,
+            (1 - loadFactor) * (1 - blockFactor) * speedMult
+            * (GS.globalSpeedBonus || 1)
+            * 0.22
+        );
+
+        // Sort furthest first so we can check car-ahead collision
+        road.cars.sort((a, b) => b.t - a.t);
+
+        const done = [];
+        road.cars.forEach((car, idx) => {
+            let spd = baseSpeed;
+            if (idx > 0) {
+                const ahead = road.cars[idx - 1];
+                const gap = ahead.t - car.t;
+                if (gap < 0.04) spd = Math.min(spd, gap * 4);
+            }
+            car.speed = Math.max(0, spd);
+            car.t += car.speed * dt;
+            if (car.t >= 1) done.push(car);
+        });
+
+        road.cars = road.cars.filter(c => !done.includes(c));
+        done.forEach(car => {
+            GS.carsDelivered++;
+            GS.score += 10 + Math.floor(GS.trafficLights * 2);
+            emitParticle(getPosOnPath(road.path, 0.98), car.color);
+        });
+    });
+}
+
+// ─── Particles ───────────────────────────────────────────────────────────────
+function emitParticle(pos, color) {
+    if (!pos) return;
+    for (let i = 0; i < 5; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 30 + Math.random() * 50;
+        GS.particles.push({
+            x: pos.x, y: pos.y,
+            vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
+            life: 1, color,
+        });
+    }
+}
+
+function updateParticles(dt) {
+    GS.particles = GS.particles.filter(p => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 60 * dt;
+        p.life -= dt * 1.5;
+        return p.life > 0;
+    });
+}
+
+// ─── Happenings ──────────────────────────────────────────────────────────────
+function triggerHappening() {
+    const active = GS.happenings.filter(h => !h.done);
+    const used   = new Set(active.map(h => h.id));
+    const pool   = HAPPENINGS.filter(t => !used.has(t.id));
+    if (!pool.length) return;
+
+    const tmpl = pool[Math.floor(Math.random() * pool.length)];
+    const h = { ...tmpl, timeLeft: tmpl.dur, done: false };
+    h.onStart(GS);
+    GS.happenings.push(h);
+    addLog(`⚡ ${tmpl.title} ${tmpl.desc}`, 'ev');
+    redrawHappenings();
+}
+
+function updateHappenings(dt) {
+    let changed = false;
+    GS.happenings.forEach(h => {
+        if (h.done) return;
+        h.timeLeft -= dt;
+        if (h.timeLeft <= 0) {
+            // Auto-expire: undo effect unfavorably
+            h.pay.onDo(GS);
+            h.done = true;
+            addLog(`⏱️ 「${h.title}」が時間切れで自然消滅（費用は無料でしたが…）`, 'wa');
+            changed = true;
+        }
+    });
+    if (changed) redrawHappenings();
+    GS.happenings = GS.happenings.filter((h, i) => !h.done || i >= GS.happenings.length - 20);
+}
+
+function resolveH(idx, type) {
+    const active = GS.happenings.filter(h => !h.done);
+    const h = active[idx];
+    if (!h) return;
+
+    if (type === 'pay') {
+        if (GS.budget < h.pay.cost) { addLog('予算が足りません！', 'wa'); return; }
+        GS.budget -= h.pay.cost;
+        h.pay.onDo(GS);
+        h.done = true;
+        addLog(`💸 「${h.title}」を ¥${h.pay.cost.toLocaleString()} で解決！`, 'ac');
+    } else {
+        if (!h.lev) return;
+        if (GS.budget < h.lev.cost) { addLog('予算が足りません！', 'wa'); return; }
+        GS.budget -= h.lev.cost;
+        h.lev.onDo(GS);
+        h.done = true;
+        addLog(`🎯 逆転発想！ ${h.lev.desc}`, 'ok');
+    }
+    updateUI();
+    redrawHappenings();
+    redrawActions();
+}
+
+function redrawHappenings() {
+    const el = document.getElementById('events-list');
+    const active = GS.happenings.filter(h => !h.done);
+    if (!active.length) {
+        el.innerHTML = '<div class="no-events">現在ハプニングなし 😌</div>';
+        return;
+    }
+    el.innerHTML = active.map((h, idx) => `
+        <div class="h-card">
+            <div class="h-title">${h.title}</div>
+            <div class="h-desc">${h.desc}</div>
+            <div class="h-timer">⏱ 残り ${Math.ceil(Math.max(0,h.timeLeft))}秒</div>
+            <div class="h-btns">
+                <button class="h-btn pay" onclick="resolveH(${idx},'pay')">
+                    ${h.pay.label}<br>¥${h.pay.cost.toLocaleString()}
+                </button>
+                ${h.lev ? `<button class="h-btn lev" onclick="resolveH(${idx},'lev')">
+                    ${h.lev.label}<br>¥${h.lev.cost.toLocaleString()}
+                </button>` : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────
+function doAction(id) {
+    const a = ACTIONS.find(x => x.id === id);
+    if (!a) return;
+    const used = GS.actionUsed[id] || 0;
+    if (used >= a.maxUses)      { addLog('この対策は上限回数に達しました', 'wa'); return; }
+    if (!a.canUse(GS))          { addLog('この対策の前提条件を満たしていません', 'wa'); return; }
+    if (GS.budget < a.cost)     { addLog('予算が足りません！', 'wa'); return; }
+    GS.budget -= a.cost;
+    GS.actionUsed[id] = used + 1;
+    a.do(GS);
+    addLog(`🔧 「${a.name}」実施 (¥${a.cost.toLocaleString()})`, 'ac');
+    updateUI();
+    redrawActions();
+}
+
+function redrawActions() {
+    const el = document.getElementById('action-btns');
+    el.innerHTML = ACTIONS.map(a => {
+        const used = GS.actionUsed[a.id] || 0;
+        const maxed = used >= a.maxUses;
+        const prereq = a.canUse(GS);
+        const afford = GS.budget >= a.cost;
+        const dis = maxed || !prereq || !afford;
+        const remaining = a.maxUses - used;
+        return `
+            <button class="action-btn" onclick="doAction('${a.id}')" ${dis ? 'disabled' : ''} title="${a.desc}">
+                <span class="btn-name">${a.icon} ${a.name}</span>
+                <span class="btn-uses">${maxed ? '✓完了' : remaining > 1 ? `残${remaining}回` : ''}</span>
+                <span class="btn-cost">¥${a.cost.toLocaleString()}</span>
+            </button>
+        `;
+    }).join('');
+}
+
+// ─── Rendering ───────────────────────────────────────────────────────────────
+function getPosOnPath(path, t) {
+    if (!path || path.length < 2) return null;
+    let totalLen = 0;
+    const segs = [];
+    for (let i = 0; i < path.length - 1; i++) {
+        const dx = path[i+1].x - path[i].x;
+        const dy = path[i+1].y - path[i].y;
+        const len = Math.sqrt(dx*dx + dy*dy);
+        segs.push({ i, dx, dy, len, start: totalLen });
+        totalLen += len;
+    }
+    const target = t * totalLen;
+    for (const s of segs) {
+        const end = s.start + s.len;
+        if (target <= end || s === segs[segs.length - 1]) {
+            const lt = Math.min((target - s.start) / s.len, 1);
+            return {
+                x: path[s.i].x + s.dx * lt,
+                y: path[s.i].y + s.dy * lt,
+                angle: Math.atan2(s.dy, s.dx),
+            };
+        }
+    }
+    const last = path[path.length - 1];
+    return { x: last.x, y: last.y, angle: 0 };
+}
+
+function congColor(pct01) {
+    if (pct01 < 0.3) return '#58d68d';
+    if (pct01 < 0.6) return '#f0ad4e';
+    if (pct01 < 0.85) return '#e17055';
+    return '#e94560';
+}
+
+function drawRoad(road) {
+    const path = road.path;
+    const pct  = road.cars.length / road.capacity;
+    const lw   = 8 + road.lanes * 5;  // lane width in px
+    const cc   = congColor(pct);
+
+    ctx.lineCap  = 'round';
+    ctx.lineJoin = 'round';
+
+    // Shadow
+    ctx.beginPath();
+    path.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth   = lw + 6;
+    ctx.stroke();
+
+    // Asphalt
+    ctx.beginPath();
+    path.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = '#2d3436';
+    ctx.lineWidth   = lw;
+    ctx.stroke();
+
+    // Congestion tint
+    ctx.beginPath();
+    path.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = cc;
+    ctx.lineWidth   = lw;
+    ctx.globalAlpha = 0.18 + pct * 0.25;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Center line dashes
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath();
+    path.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth   = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Label
+    const mid = path[Math.floor(path.length / 2)];
+    const pre = path[Math.floor(path.length / 2) - 1] || path[0];
+    const perpAngle = Math.atan2(mid.y - pre.y, mid.x - pre.x) - Math.PI / 2;
+    const tx = mid.x + Math.cos(perpAngle) * (lw / 2 + 12);
+    const ty = mid.y + Math.sin(perpAngle) * (lw / 2 + 12);
+
+    ctx.save();
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = cc;
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+    ctx.shadowBlur  = 4;
+    ctx.fillText(`${road.label} (${road.lanes}車線) ${Math.round(pct*100)}%`, tx, ty);
+    ctx.restore();
+
+    // Block indicator
+    if ((road.blockFactor || 0) > 0.1) {
+        const midPt = path[Math.floor(path.length / 2)];
+        ctx.globalAlpha = Math.min(1, road.blockFactor);
+        ctx.beginPath();
+        ctx.arc(midPt.x, midPt.y, 18, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(200,0,0,0.7)';
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.font = '16px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⛔', midPt.x, midPt.y);
+        ctx.textBaseline = 'alphabetic';
+    }
+}
+
+function drawInactiveRoad(road) {
+    const path = road.path;
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    path.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth   = 16;
+    ctx.lineCap     = 'round';
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const mid = path[Math.floor(path.length / 2)];
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${road.label} (建設可能)`, mid.x, mid.y - 14);
+}
+
+function drawCars() {
+    Object.values(GS.roads).forEach(road => {
+        if (!road.active) return;
+        road.cars.forEach(car => {
+            const pos = getPosOnPath(road.path, car.t);
+            if (!pos) return;
+            const slow = car.speed < 0.01;
+            if (slow) {
+                ctx.shadowColor = '#e94560';
+                ctx.shadowBlur  = 6;
+            }
+            ctx.save();
+            ctx.translate(pos.x, pos.y);
+            ctx.rotate(pos.angle);
+            ctx.fillStyle = car.color;
+            ctx.beginPath();
+            ctx.roundRect(-5, -3, 10, 6, 2);
+            ctx.fill();
+            ctx.restore();
+            ctx.shadowBlur = 0;
+        });
+    });
+}
+
+function drawParticles() {
+    GS.particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle   = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3 * p.life, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawEndpoints() {
+    const p = pts();
+    [[p.A, 'A', '#00b894'], [p.B, 'B', '#e17055']].forEach(([pt, lbl, col]) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 22, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, pt.x, pt.y);
+        ctx.textBaseline = 'alphabetic';
+    });
+}
+
+function drawWinGlow() {
+    const cong = overallCongestion();
+    if (cong < WIN_PCT / 100) {
+        // Green win glow on canvas border
+        ctx.save();
+        ctx.strokeStyle = `rgba(88,214,141,${0.4 + 0.4 * Math.sin(Date.now()/250)})`;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+        ctx.restore();
+    }
+}
+
+function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // BG
+    ctx.fillStyle = '#111a11';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    Object.values(GS.roads).forEach(r => r.active ? null : drawInactiveRoad(r));
+    Object.values(GS.roads).forEach(r => r.active ? drawRoad(r) : null);
+    drawCars();
+    drawParticles();
+    drawEndpoints();
+    drawWinGlow();
+}
+
+// ─── Overall congestion ───────────────────────────────────────────────────────
+function overallCongestion() {
+    let cars = 0, cap = 0;
+    Object.values(GS.roads).forEach(r => {
+        if (r.active) { cars += r.cars.length; cap += r.capacity; }
+    });
+    return cap > 0 ? cars / cap : 1;
+}
+
+// ─── UI update ───────────────────────────────────────────────────────────────
+function updateUI() {
+    document.getElementById('s-budget').textContent = `¥${Math.max(0,Math.floor(GS.budget)).toLocaleString()}`;
+    document.getElementById('s-day').textContent    = GS.day;
+    document.getElementById('s-score').textContent  = GS.score.toLocaleString();
+
+    const secs = Math.max(0, GS.timeLeft);
+    const m = Math.floor(secs / 60), s = Math.floor(secs % 60);
+    document.getElementById('s-time').textContent   = `${m}:${s.toString().padStart(2,'0')}`;
+
+    const cong = overallCongestion();
+    document.getElementById('s-cong').textContent   = `${Math.round(cong*100)}%`;
+
+    const fill = document.getElementById('cong-fill');
+    fill.style.width      = `${cong*100}%`;
+    fill.style.background = congColor(cong);
+
+    const winWrap = document.getElementById('win-bar-wrap');
+    if (cong < WIN_PCT / 100) {
+        winWrap.style.display = '';
+        document.getElementById('win-fill').style.width = `${(GS.winTimer / WIN_HOLD_SECS) * 100}%`;
+    } else {
+        winWrap.style.display = 'none';
+    }
+}
+
+function addLog(msg, cls = '') {
+    const log = document.getElementById('log');
+    const d = document.createElement('div');
+    d.className = `log-line ${cls}`;
+    const now = new Date();
+    d.textContent = `[${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}] ${msg}`;
+    log.insertBefore(d, log.firstChild);
+    while (log.childElementCount > 60) log.removeChild(log.lastChild);
+}
+
+// ─── Game loop ───────────────────────────────────────────────────────────────
+let lastTs = 0;
+let rafId  = null;
+
+function loop(ts) {
+    if (!GS.running) return;
+    const dt = Math.min((ts - lastTs) / 1000, 0.1);
+    lastTs = ts;
+    if (dt <= 0) { rafId = requestAnimationFrame(loop); return; }
+
+    GS.timeLeft -= dt;
+    GS.dayTimer  += dt;
+
+    // Day tick
+    if (GS.dayTimer >= 60) {
+        GS.dayTimer -= 60;
+        GS.day++;
+        if (GS.dailyIncome > 0) {
+            GS.budget += GS.dailyIncome;
+            addLog(`🌅 Day ${GS.day} — 収入 +¥${GS.dailyIncome.toLocaleString()}`, 'ok');
+        } else {
+            addLog(`🌅 Day ${GS.day}`, '');
+        }
+        redrawActions();
+    }
+
+    // Spawn
+    GS.spawnAccum += dt * BASE_SPAWN_RATE * GS.spawnMult;
+    while (GS.spawnAccum >= 1) { spawnCar(); GS.spawnAccum -= 1; }
+
+    updateCars(dt);
+    updateParticles(dt);
+
+    // Happening trigger
+    GS.hapCooldown -= dt;
+    if (GS.hapCooldown <= 0) {
+        triggerHappening();
+        GS.hapCooldown = 20 + Math.random() * 18;
+    }
+    updateHappenings(dt);
+
+    // Win check
+    const cong = overallCongestion();
+    if (cong < WIN_PCT / 100) {
+        GS.winTimer += dt;
+        if (GS.winTimer >= WIN_HOLD_SECS) { endGame(true); return; }
+    } else {
+        GS.winTimer = 0;
+    }
+
+    if (GS.timeLeft <= 0) { endGame(false); return; }
+
+    // Budget floor
+    if (GS.budget < 0) GS.budget = 0;
+
+    updateUI();
+    redrawHappenings();
+    render();
+
+    rafId = requestAnimationFrame(loop);
+}
+
+// ─── End / Restart ───────────────────────────────────────────────────────────
+function endGame(won) {
+    GS.running = false;
+    cancelAnimationFrame(rafId);
+
+    const ov    = document.getElementById('overlay');
+    const emoji = document.getElementById('ov-emoji');
+    const title = document.getElementById('ov-title');
+    const body  = document.getElementById('ov-body');
+
+    ov.classList.add('show');
+
+    const cong = Math.round(overallCongestion() * 100);
+
+    if (won) {
+        emoji.textContent = '🏆🎉🛣️';
+        title.textContent = 'ゲームクリア！';
+        body.textContent  =
+            `見事に渋滞を解消しました！\n` +
+            `スコア：${GS.score.toLocaleString()} 点\n` +
+            `配送台数：${GS.carsDelivered} 台\n` +
+            `残り予算：¥${Math.floor(GS.budget).toLocaleString()}\n` +
+            `残り時間：${Math.floor(GS.timeLeft)}秒`;
+    } else {
+        if (cong > 85) {
+            emoji.textContent = '😭🚗💸';
+            title.textContent = 'ゲームオーバー…';
+            body.textContent  = `完全にお手上げ！渋滞度 ${cong}%\nハプニングに振り回されましたね。\nスコア：${GS.score.toLocaleString()} 点`;
+        } else if (cong > 50) {
+            emoji.textContent = '😅🚙⏱️';
+            title.textContent = 'タイムアップ！';
+            body.textContent  = `惜しい！渋滞度 ${cong}%（目標：30%以下）\nもう少しでした…\nスコア：${GS.score.toLocaleString()} 点`;
+        } else {
+            emoji.textContent = '😤🛣️✨';
+            title.textContent = 'あと一歩！';
+            body.textContent  = `渋滞度 ${cong}% まで改善！でも維持できなかった…\n次は「逆手に取る」戦略を試してみよう！\nスコア：${GS.score.toLocaleString()} 点`;
+        }
+    }
+}
+
+function restartGame() {
+    document.getElementById('overlay').classList.remove('show');
+    document.getElementById('log').innerHTML = '';
+    cancelAnimationFrame(rafId);
+    initGS();
+    redrawActions();
+    redrawHappenings();
+    updateUI();
+    addLog('ゲーム再開！A-B間が大渋滞中です…', 'ev');
+    lastTs = 0;
+    GS.running = true;
+    rafId = requestAnimationFrame(loop);
+}
+
+// ─── Start screen ─────────────────────────────────────────────────────────────
+function startGame() {
+    document.getElementById('start-screen').style.display = 'none';
+    resizeCanvas();
+    initGS();
+    redrawActions();
+    redrawHappenings();
+    updateUI();
+    addLog('ゲーム開始！地点A→B間が大渋滞中。渋滞を解消せよ！', 'ev');
+    lastTs = 0;
+    GS.running = true;
+    rafId = requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', () => {
+    if (!GS.running) return;
+    resizeCanvas();
+    // Rebuild road paths with new canvas size
+    const p = pts();
+    const pathMap = {
+        central: [p.A, p.M, p.B],
+        north:   [p.A, p.NW, p.NE, p.B],
+        south:   [p.A, p.SW, p.SE, p.B],
+    };
+    Object.entries(pathMap).forEach(([k, path]) => {
+        if (GS.roads[k]) GS.roads[k].path = path;
+    });
+});
+</script>
+</body>
+</html>
